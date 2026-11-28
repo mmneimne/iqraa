@@ -1,0 +1,410 @@
+// Runs on the Nest Hub as a Google Cast Web Receiver.
+// Open with ?dev=1 in a desktop browser for a local preview (no Cast SDK):
+// it is then driven by keyboard/touch or by the controller page over a
+// BroadcastChannel.  Add &autoplay=1 to start reciting immediately.
+import { NAMESPACE, audioUrl, toArabicDigits, reciterName, RECITERS } from '../shared.js';
+
+const params = new URLSearchParams(location.search);
+const DEV = params.has('dev');
+const DATA = '../data/';
+const STORE_KEY = 'iqraa.receiver';
+
+const $ = (id) => document.getElementById(id);
+const stage = $('stage');
+const player = $('player');
+const preloader = new Audio();
+preloader.preload = 'auto';
+
+let chapters = [];
+const surahCache = new Map();
+let bismillahText = '';
+let currentSlide = null;
+let renderToken = 0;
+
+const state = {
+  surah: 1,
+  ayah: 1,          // 0 = bismillah slide
+  reciter: RECITERS[0].id,
+  repeat: 'off',    // 'off' | 'ayah' | 'surah'
+  playing: false,   // intent: should audio be playing / auto-advancing
+};
+
+// ---------- persistence ----------
+function loadSaved() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
+    for (const k of ['surah', 'ayah', 'reciter', 'repeat']) {
+      if (saved[k] !== undefined) state[k] = saved[k];
+    }
+  } catch { /* storage unavailable */ }
+}
+function save() {
+  try {
+    const { surah, ayah, reciter, repeat } = state;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ surah, ayah, reciter, repeat }));
+  } catch { /* storage unavailable */ }
+}
+
+// ---------- data ----------
+const chapter = (n) => chapters[n - 1];
+const firstAyah = (n) => (chapter(n).bismillah_pre ? 0 : 1);
+
+async function getSurah(n) {
+  if (!surahCache.has(n)) {
+    surahCache.set(n, fetch(`${DATA}surah/${n}.json`).then((r) => {
+      if (!r.ok) throw new Error(`surah ${n}: ${r.status}`);
+      return r.json();
+    }));
+  }
+  return surahCache.get(n);
+}
+
+function nextPos({ surah, ayah }) {
+  if (ayah < chapter(surah).verses_count) return { surah, ayah: ayah + 1 };
+  if (surah < 114) return { surah: surah + 1, ayah: firstAyah(surah + 1) };
+  return null;
+}
+function prevPos({ surah, ayah }) {
+  if (ayah > firstAyah(surah)) return { surah, ayah: ayah - 1 };
+  if (surah > 1) return { surah: surah - 1, ayah: chapter(surah - 1).verses_count };
+  return null;
+}
+function validPos(surah, ayah) {
+  surah = Math.min(114, Math.max(1, Math.floor(Number(surah)) || 1));
+  const max = chapter(surah).verses_count;
+  ayah = Math.floor(Number(ayah));
+  if (!(ayah >= firstAyah(surah))) ayah = firstAyah(surah);
+  return { surah, ayah: Math.min(ayah, max) };
+}
+
+// ---------- rendering ----------
+function sizeLimits() {
+  const h = stage.clientHeight || innerHeight;
+  return { min: Math.max(22, Math.round(h * 0.075)), max: Math.round(h * 0.2) };
+}
+
+// Largest font size at which the ayah fits the slide; long ayahs get scrolled.
+function fit(slide) {
+  const p = slide.querySelector('.ayah');
+  const H = Math.floor(slide.clientHeight * 0.92); // keep some air around the text
+  const { min, max } = sizeLimits();
+  let lo = min, hi = max, best = min;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    p.style.fontSize = `${mid}px`;
+    if (p.offsetHeight <= H) { best = mid; lo = mid + 1; } else { hi = mid - 1; }
+  }
+  p.style.fontSize = `${best}px`;
+  const long = p.offsetHeight > H;
+  slide.classList.toggle('long', long);
+  // Re-measure: .long adds padding and top-aligns the text.
+  const overflow = long ? p.offsetHeight - slide.clientHeight : 0;
+  slide.dataset.overflow = String(Math.max(0, overflow));
+  p.style.transform = '';
+}
+
+async function render(dir = 0) {
+  const token = ++renderToken;
+  const { surah, ayah } = state;
+  const ch = chapter(surah);
+  const verses = await getSurah(surah);
+  if (token !== renderToken) return; // superseded by a newer navigation
+
+  $('surahAr').textContent = `سورة ${ch.name_arabic}`;
+  $('meta').textContent = ayah === 0
+    ? `${ch.name_simple} · ${ch.verses_count} ayahs`
+    : `${ch.name_simple} · ${ayah} / ${ch.verses_count}`;
+  $('bar').style.width = `${(ayah / ch.verses_count) * 100}%`;
+
+  const slide = document.createElement('div');
+  slide.className = 'slide';
+  const p = document.createElement('p');
+  p.className = 'ayah';
+  p.lang = 'ar';
+  if (ayah === 0) {
+    slide.classList.add('bismillah');
+    p.textContent = bismillahText;
+  } else {
+    p.append(verses[ayah - 1].trim() + ' ');
+    const end = document.createElement('span');
+    end.className = 'end';
+    end.textContent = `۝${toArabicDigits(ayah)}`;
+    p.append(end);
+  }
+  slide.append(p);
+
+  const enterClass = dir > 0 ? 'off-left' : dir < 0 ? 'off-right' : 'faded';
+  const exitClass = dir > 0 ? 'off-right' : dir < 0 ? 'off-left' : 'faded';
+  slide.classList.add(enterClass);
+  stage.append(slide);
+  fit(slide);
+
+  const old = currentSlide;
+  currentSlide = slide;
+  void slide.offsetWidth; // commit start position before animating
+  slide.classList.remove(enterClass);
+  if (old) {
+    old.classList.add(exitClass);
+    setTimeout(() => old.remove(), 600);
+  }
+  renderStatus();
+}
+
+function renderStatus() {
+  $('reciter').textContent = reciterName(state.reciter) +
+    (state.repeat !== 'off' ? `  ·  repeat ${state.repeat}` : '');
+  const el = $('playState');
+  const buffering = state.playing && player.paused;
+  el.textContent = !state.playing ? 'Paused' : buffering ? 'Loading…' : 'Reciting';
+  el.classList.toggle('playing', state.playing);
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+// Scroll ayahs that overflow in step with the recitation.
+player.addEventListener('timeupdate', () => {
+  const slide = currentSlide;
+  const overflow = Number(slide?.dataset.overflow || 0);
+  if (!overflow || !player.duration) return;
+  const t = player.currentTime / player.duration;
+  const frac = Math.min(1, Math.max(0, (t - 0.08) / 0.84));
+  slide.querySelector('.ayah').style.transform = `translateY(${-overflow * frac}px)`;
+});
+
+// ---------- audio ----------
+function currentUrl() {
+  return audioUrl(state.reciter, state.surah, state.ayah);
+}
+
+function playCurrent() {
+  const url = currentUrl();
+  if (player.src !== url) player.src = url;
+  else player.currentTime = 0;
+  player.play().catch((err) => {
+    if (err.name === 'NotAllowedError') {
+      toast('Tap or press a key to allow audio');
+      state.playing = false;
+      broadcast();
+    }
+  });
+  const n = nextPos(state);
+  if (n) preloader.src = audioUrl(state.reciter, n.surah, n.ayah);
+  renderStatus();
+}
+
+player.addEventListener('playing', renderStatus);
+player.addEventListener('waiting', renderStatus);
+player.addEventListener('pause', renderStatus);
+player.addEventListener('error', () => {
+  if (!player.getAttribute('src')) return;
+  state.playing = false;
+  toast('Could not load recitation audio');
+  renderStatus();
+  broadcast();
+});
+player.addEventListener('ended', () => {
+  if (!state.playing) return;
+  if (state.repeat === 'ayah') { playCurrent(); return; }
+  const n = nextPos(state);
+  if (state.repeat === 'surah' && (!n || n.surah !== state.surah)) {
+    go({ surah: state.surah, ayah: firstAyah(state.surah) }, 1);
+    return;
+  }
+  if (!n) { // end of the Quran
+    state.playing = false;
+    toast('صدق الله العظيم');
+    renderStatus();
+    broadcast();
+    return;
+  }
+  go(n, 1);
+});
+
+// ---------- state changes ----------
+function go(pos, dir = 0) {
+  if (!pos) return;
+  state.surah = pos.surah;
+  state.ayah = pos.ayah;
+  save();
+  render(dir);
+  if (state.playing) playCurrent();
+  else player.removeAttribute('src');
+  broadcast();
+}
+
+function setPlaying(on) {
+  state.playing = on;
+  if (on) {
+    if (player.getAttribute('src') && player.src === currentUrl() && !player.ended) {
+      player.play().catch(() => {});
+    } else {
+      playCurrent();
+    }
+  } else {
+    player.pause();
+  }
+  renderStatus();
+  broadcast();
+}
+
+function handle(msg) {
+  if (!msg || typeof msg !== 'object') return;
+  switch (msg.type) {
+    case 'cmd':
+      switch (msg.action) {
+        case 'next': go(nextPos(state), 1); break;
+        case 'prev': go(prevPos(state), -1); break;
+        case 'toggle': setPlaying(!state.playing); break;
+        case 'play': setPlaying(true); break;
+        case 'pause': setPlaying(false); break;
+        case 'nextSurah':
+          if (state.surah < 114) go({ surah: state.surah + 1, ayah: firstAyah(state.surah + 1) }, 1);
+          break;
+        case 'prevSurah':
+          if (state.surah > 1) go({ surah: state.surah - 1, ayah: firstAyah(state.surah - 1) }, -1);
+          break;
+      }
+      break;
+    case 'goto':
+      go(validPos(msg.surah, msg.ayah), 0);
+      break;
+    case 'settings':
+      if (msg.reciter && RECITERS.some((r) => r.id === msg.reciter) && msg.reciter !== state.reciter) {
+        state.reciter = msg.reciter;
+        toast(reciterName(state.reciter));
+        if (state.playing) playCurrent();
+      }
+      if (['off', 'ayah', 'surah'].includes(msg.repeat)) state.repeat = msg.repeat;
+      save();
+      renderStatus();
+      broadcast();
+      break;
+    case 'getState':
+      broadcast();
+      break;
+  }
+}
+
+// ---------- transport ----------
+let castContext = null;
+const devChannel = DEV && 'BroadcastChannel' in window ? new BroadcastChannel('iqraa-dev') : null;
+// ?relay=<token>: take commands from server.mjs on the laptop (no Cast registration needed).
+const RELAY = params.get('relay');
+
+// Long-poll (works through tunnels that buffer streaming responses).
+async function startRelay() {
+  let since = -1;
+  for (;;) {
+    try {
+      const res = await fetch(`../relay/poll?token=${encodeURIComponent(RELAY)}&since=${since}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(`relay ${res.status}`);
+      const { seq, cmds } = await res.json();
+      if (since < 0) broadcast(); // first contact: tell the controller where we are
+      since = seq;
+      for (const cmd of cmds) handle(cmd);
+    } catch {
+      await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+}
+
+function publicState() {
+  const ch = chapter(state.surah);
+  return {
+    ...state,
+    verses: ch.verses_count,
+    nameAr: ch.name_arabic,
+    nameEn: ch.name_simple,
+  };
+}
+
+function broadcast() {
+  const msg = { type: 'state', state: publicState() };
+  devChannel?.postMessage(msg);
+  if (RELAY) {
+    fetch(`../relay/state?token=${encodeURIComponent(RELAY)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(msg),
+    }).catch(() => {});
+  }
+  if (castContext) {
+    try { castContext.sendCustomMessage(NAMESPACE, undefined, msg); } catch { /* no senders */ }
+  }
+}
+
+function startCast() {
+  const framework = window.cast?.framework;
+  if (!framework) { toast('Cast receiver SDK failed to load'); return; }
+  castContext = framework.CastReceiverContext.getInstance();
+  castContext.addCustomMessageListener(NAMESPACE, (e) => handle(e.data));
+  castContext.addEventListener(framework.system.EventType.SENDER_CONNECTED, broadcast);
+  const options = new framework.CastReceiverOptions();
+  options.customNamespaces = { [NAMESPACE]: framework.system.MessageType.JSON };
+  options.disableIdleTimeout = true;      // stay on screen while paused
+  options.skipPlayersLoad = true;         // we use a plain <audio>, not the media player
+  options.touchScreenOptimizedApp = true; // smart-display touch input
+  castContext.start(options);
+}
+
+// ---------- local input (Hub touchscreen, dev keyboard) ----------
+function bindLocalInput() {
+  let start = null;
+  addEventListener('pointerdown', (e) => { start = { x: e.clientX, y: e.clientY }; });
+  addEventListener('pointerup', (e) => {
+    if (!start) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    start = null;
+    if (Math.hypot(dx, dy) < 30) return handle({ type: 'cmd', action: 'toggle' });
+    // RTL page turn: swipe right (or up) = next, swipe left (or down) = previous.
+    const next = Math.abs(dx) > Math.abs(dy) ? dx > 0 : dy < 0;
+    handle({ type: 'cmd', action: next ? 'next' : 'prev' });
+  });
+  addEventListener('keydown', (e) => {
+    const action = {
+      ArrowRight: 'next', ArrowDown: 'next', PageDown: 'next',
+      ArrowLeft: 'prev', ArrowUp: 'prev', PageUp: 'prev',
+      ' ': 'toggle', Enter: 'toggle', MediaPlayPause: 'toggle',
+      MediaTrackNext: 'next', MediaTrackPrevious: 'prev',
+      n: 'nextSurah', p: 'prevSurah',
+    }[e.key];
+    if (action) { e.preventDefault(); handle({ type: 'cmd', action }); }
+  });
+}
+
+// ---------- boot ----------
+async function boot() {
+  if (!DEV) startCast(); // start early so the Cast session doesn't time out
+  chapters = await fetch(`${DATA}chapters.json`).then((r) => r.json());
+  loadSaved();
+  if (params.has('s')) { state.surah = params.get('s'); state.ayah = params.get('a') ?? 1; }
+  Object.assign(state, validPos(state.surah, state.ayah));
+  bismillahText = (await getSurah(1))[0];
+
+  // Wait for the Quran font so the first fit measures the right glyphs.
+  await Promise.race([
+    document.fonts?.load('48px "Amiri Quran"', 'بسم'),
+    new Promise((r) => setTimeout(r, 4000)),
+  ]).catch(() => {});
+
+  bindLocalInput();
+  devChannel?.addEventListener('message', (e) => handle(e.data));
+  if (RELAY) startRelay();
+  addEventListener('resize', () => currentSlide && fit(currentSlide));
+
+  await render(0);
+  broadcast();
+  if (params.has('autoplay')) setPlaying(true);
+}
+
+boot().catch((err) => {
+  console.error(err);
+  toast(`Failed to start: ${err.message}`);
+});

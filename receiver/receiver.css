@@ -1,0 +1,135 @@
+:root {
+  --bg: #0a1310;
+  --ink: #f4ecd6;
+  --muted: #8fa69b;
+  --gold: #c9a45c;
+  --track: #1b2a24;
+  --quran: 'Amiri Quran', 'Amiri', serif;
+  --ui: system-ui, 'Roboto', sans-serif;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+#app {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100vh;
+  background: radial-gradient(ellipse at 50% 40%, #12211b 0%, var(--bg) 70%);
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2.5vh 4vw 0;
+}
+
+.surah-ar {
+  font-family: var(--quran);
+  font-size: 6vh;
+  line-height: 1.4;
+  color: var(--gold);
+}
+
+.meta {
+  font: 500 2.8vh/1.2 var(--ui);
+  color: var(--muted);
+  letter-spacing: .02em;
+}
+
+#stage {
+  position: relative;
+  overflow: hidden;
+  margin: 1vh 5vw;
+}
+
+.slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: transform .55s cubic-bezier(.2, .7, .2, 1), opacity .45s ease;
+  will-change: transform, opacity;
+}
+/* RTL carousel: "next" enters from the left, the old slide leaves to the right. */
+.slide.off-left  { transform: translateX(-22%); opacity: 0; }
+.slide.off-right { transform: translateX(22%);  opacity: 0; }
+.slide.faded     { opacity: 0; }
+
+.ayah {
+  margin: 0;
+  width: 100%;
+  font-family: var(--quran);
+  line-height: 2.05;
+  text-align: center;
+  direction: rtl;
+  word-spacing: .05em;
+}
+.ayah .end { color: var(--gold); white-space: nowrap; }
+
+.slide.bismillah .ayah { color: var(--gold); }
+
+/* Ayahs too long to fit even at the minimum size scroll with the recitation. */
+.slide.long {
+  align-items: flex-start;
+  -webkit-mask-image: linear-gradient(transparent, #000 6%, #000 94%, transparent);
+          mask-image: linear-gradient(transparent, #000 6%, #000 94%, transparent);
+}
+.slide.long .ayah {
+  padding: 3vh 0;
+  text-align: justify;
+  text-align-last: center;
+  transition: transform .35s linear;
+}
+
+footer { padding: 0 4vw 2.6vh; }
+
+.progress {
+  height: .7vh;
+  border-radius: 1vh;
+  background: var(--track);
+  overflow: hidden;
+}
+.bar {
+  height: 100%;
+  width: 0;
+  background: var(--gold);
+  transition: width .5s ease;
+}
+
+.status {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 1.4vh;
+  font: 500 2.5vh/1 var(--ui);
+  color: var(--muted);
+}
+.play-state.playing { color: var(--gold); }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 9vh;
+  transform: translateX(-50%) translateY(1vh);
+  padding: 1.4vh 2.4vw;
+  border-radius: 2vh;
+  background: rgba(20, 34, 28, .95);
+  border: 1px solid #2b3f36;
+  font: 500 2.6vh/1.2 var(--ui);
+  color: var(--ink);
+  opacity: 0;
+  transition: opacity .3s, transform .3s;
+  pointer-events: none;
+}
+.toast.show { opacity: 1; transform: translateX(-50%); }

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ar" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iqraa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&display=block">
+  <link rel="stylesheet" href="receiver.css">
+  <!-- Cast Application Framework (receiver). Ignored in ?dev=1 preview mode. -->
+  <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div id="surahAr" class="surah-ar" dir="rtl"></div>
+      <div id="meta" class="meta"></div>
+    </header>
+    <main id="stage" aria-live="polite"></main>
+    <footer>
+      <div class="progress"><div id="bar" class="bar"></div></div>
+      <div class="status">
+        <span id="reciter"></span>
+        <span id="playState" class="play-state"></span>
+      </div>
+    </footer>
+  </div>
+  <div id="toast" class="toast"></div>
+  <audio id="player" preload="auto"></audio>
+  <script type="module" src="receiver.js"></script>
+</body>
+</html>

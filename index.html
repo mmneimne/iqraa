@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a1310">
+  <title>Iqraa Controller</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&display=swap">
+  <link rel="stylesheet" href="controller.css">
+  <script>
+    // Must exist before cast_sender.js loads; controller.js picks it up.
+    window.__onGCastApiAvailable = function (ok) {
+      window.__castAvailable = ok;
+      window.dispatchEvent(new Event('cast-available'));
+    };
+  </script>
+  <script async src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="brand-ar">اقرأ</span> Iqraa</div>
+    <div id="conn" class="conn">Not connected</div>
+    <google-cast-launcher id="castButton" class="cast-button"></google-cast-launcher>
+  </header>
+
+  <!-- The pad catches taps/swipes (and is where swipe-style rings "touch"). -->
+  <section id="pad" class="pad" aria-label="Ring pad">
+    <button id="exitRing" class="exit-ring" aria-label="Exit ring mode">✕</button>
+    <div id="padSurah" class="pad-surah" dir="rtl">—</div>
+    <div id="padMeta" class="pad-meta">Connect to your Nest Hub</div>
+    <div id="padState" class="pad-state">❚❚</div>
+    <div class="pad-hint">Tap: play/pause · Swipe up or right: next · Swipe down or left: back</div>
+  </section>
+
+  <main>
+    <div class="transport">
+      <button data-action="prevSurah" title="Previous surah">⏮</button>
+      <button data-action="prev" title="Previous ayah">◀</button>
+      <button data-action="toggle" id="toggleBtn" class="primary" title="Play / pause">▶</button>
+      <button data-action="next" title="Next ayah">▶︎▶︎</button>
+      <button data-action="nextSurah" title="Next surah">⏭</button>
+    </div>
+
+    <button id="ringMode" class="wide">Ring mode (full-screen pad, screen stays on)</button>
+
+    <section class="card">
+      <h2>Go to</h2>
+      <div class="row">
+        <select id="surahSelect" aria-label="Surah"></select>
+        <input id="ayahInput" type="number" inputmode="numeric" min="1" value="1" aria-label="Ayah">
+        <button id="gotoBtn">Go</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Recitation</h2>
+      <label class="field">Reciter <select id="reciterSelect"></select></label>
+      <label class="field">Repeat
+        <select id="repeatSelect">
+          <option value="off">Off (continuous)</option>
+          <option value="ayah">Current ayah</option>
+          <option value="surah">Current surah</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="card">
+      <h2>Bluetooth ring</h2>
+      <label class="switch">
+        <input type="checkbox" id="mediaKeys">
+        <span>Capture media buttons (play/pause, next/previous track)</span>
+      </label>
+      <p class="hint">Press a ring button and watch the log. Use <b>Learn</b> to give any detected input an action.</p>
+      <div id="inputLog" class="log" aria-live="polite"><span class="muted">No input yet</span></div>
+      <div id="mappings" class="mappings"></div>
+      <button id="resetMap" class="link">Reset to defaults</button>
+    </section>
+
+    <section class="card">
+      <h2>Local preview</h2>
+      <p class="hint">Without a Cast connection, this page controls a receiver preview opened in the same browser.</p>
+      <a class="wide button" href="receiver/?dev=1" target="_blank" rel="noopener">Open receiver preview</a>
+    </section>
+  </main>
+
+  <script type="module" src="controller.js"></script>
+</body>
+</html>

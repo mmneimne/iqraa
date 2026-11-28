@@ -2,7 +2,7 @@
 // Open with ?dev=1 in a desktop browser for a local preview (no Cast SDK):
 // it is then driven by keyboard/touch or by the controller page over a
 // BroadcastChannel.  Add &autoplay=1 to start reciting immediately.
-import { NAMESPACE, audioUrl, toArabicDigits, reciterName, RECITERS } from '../shared.js';
+import { NAMESPACE, audioUrl, toArabicDigits, reciterName, RECITERS, RATES, formatRate } from '../shared.js';
 
 const params = new URLSearchParams(location.search);
 const DEV = params.has('dev');
@@ -29,8 +29,9 @@ const state = {
   playing: false,   // intent: should audio be playing / auto-advancing
   muted: false,     // recitation keeps running silently, so the carousel still advances
   theme: 'dark',    // 'dark' | 'light'
+  rate: 1,          // playback speed, one of RATES
 };
-const SAVED_KEYS = ['surah', 'ayah', 'reciter', 'repeat', 'muted', 'theme'];
+const SAVED_KEYS = ['surah', 'ayah', 'reciter', 'repeat', 'muted', 'theme', 'rate'];
 
 // ---------- persistence ----------
 function loadSaved() {
@@ -64,6 +65,26 @@ function applyTheme() {
   // Show what a tap switches to.
   $('themeToggle').innerHTML = state.theme === 'dark' ? ICONS.sun : ICONS.moon;
   $('themeToggle').setAttribute('aria-label', state.theme === 'dark' ? 'Light theme' : 'Dark theme');
+}
+function applyRate() {
+  // defaultPlaybackRate survives src changes; playbackRate covers the current ayah.
+  player.defaultPlaybackRate = state.rate;
+  player.playbackRate = state.rate;
+  $('speedToggle').textContent = formatRate(state.rate);
+  $('speedToggle').setAttribute('aria-pressed', String(state.rate !== 1));
+}
+function setRate(rate, announce = true) {
+  if (!RATES.includes(rate) || rate === state.rate) return;
+  state.rate = rate;
+  applyRate();
+  if (announce) toast(`Speed ${formatRate(rate)}`);
+  save();
+  renderStatus();
+  broadcast();
+}
+function stepRate(dir) {
+  const i = RATES.indexOf(state.rate);
+  setRate(RATES[Math.min(RATES.length - 1, Math.max(0, (i < 0 ? RATES.indexOf(1) : i) + dir))]);
 }
 function applyMute() {
   player.muted = state.muted;
@@ -183,6 +204,7 @@ function renderStatus() {
   const el = $('playState');
   const buffering = state.playing && player.paused;
   el.textContent = (!state.playing ? 'Paused' : buffering ? 'Loading…' : 'Reciting') +
+    (state.rate !== 1 ? ` · ${formatRate(state.rate)}` : '') +
     (state.muted ? ' · Muted' : '');
   el.classList.toggle('playing', state.playing);
 }
@@ -218,6 +240,11 @@ function buildPicker() {
   $('surahAr').addEventListener('click', openPicker);
   $('muteToggle').addEventListener('click', () => handle({ type: 'cmd', action: 'mute' }));
   $('themeToggle').addEventListener('click', () => handle({ type: 'cmd', action: 'theme' }));
+  // Tapping the speed pill cycles through the speeds, wrapping back to the slowest.
+  $('speedToggle').addEventListener('click', () => {
+    const i = RATES.indexOf(state.rate);
+    setRate(RATES[(i + 1) % RATES.length]);
+  });
 }
 function armPickerTimeout() {
   clearTimeout(pickerTimer);
@@ -266,6 +293,7 @@ function playCurrent() {
   const url = currentUrl();
   if (player.src !== url) player.src = url;
   else player.currentTime = 0;
+  player.playbackRate = state.rate; // loading a new src resets the rate
   player.play().catch((err) => {
     if (err.name === 'NotAllowedError') {
       toast('Tap or press a key to allow audio');
@@ -363,6 +391,8 @@ function handle(msg) {
         case 'picker':
           if (pickerOpen()) closePicker(); else openPicker();
           break;
+        case 'faster': stepRate(1); break;
+        case 'slower': stepRate(-1); break;
       }
       break;
     case 'goto':
@@ -381,6 +411,7 @@ function handle(msg) {
         applyMute();
         toast(state.muted ? 'Muted' : 'Sound on');
       }
+      if (msg.rate !== undefined) setRate(Number(msg.rate));
       if (['dark', 'light'].includes(msg.theme)) {
         state.theme = msg.theme;
         applyTheme();
@@ -481,6 +512,7 @@ function bindLocalInput() {
       MediaTrackNext: 'next', MediaTrackPrevious: 'prev',
       n: 'nextSurah', p: 'prevSurah',
       m: 'mute', AudioVolumeMute: 'mute', t: 'theme', s: 'picker',
+      '+': 'faster', '=': 'faster', '-': 'slower',
     }[e.key];
     if (pickerOpen() && action !== 'picker') {
       if (e.key === 'Escape') closePicker();
@@ -498,8 +530,10 @@ async function boot() {
   if (params.has('s')) { state.surah = params.get('s'); state.ayah = params.get('a') ?? 1; }
   if (['dark', 'light'].includes(params.get('theme'))) state.theme = params.get('theme');
   Object.assign(state, validPos(state.surah, state.ayah));
+  if (!RATES.includes(state.rate)) state.rate = 1;
   applyTheme();
   applyMute();
+  applyRate();
   buildPicker();
   bismillahText = (await getSurah(1))[0];
 

@@ -2,7 +2,7 @@
 // and relays Bluetooth-ring input to it over a custom Cast message channel.
 // Without a Cast session it drives a local preview (receiver/?dev=1) through
 // a BroadcastChannel, so the whole thing can be tested on one machine.
-import { CAST_APP_ID, NAMESPACE, RECITERS, ACTIONS } from './shared.js';
+import { CAST_APP_ID, NAMESPACE, RECITERS, ACTIONS, RATES, formatRate } from './shared.js';
 
 const $ = (id) => document.getElementById(id);
 const MAP_KEY = 'iqraa.inputMap';
@@ -26,6 +26,7 @@ function startRelay() {
   };
   es.onmessage = (e) => {
     const msg = JSON.parse(e.data);
+    if (msg.type === 'log') { logInput(`ring (laptop): ${msg.line}`); return; }
     if (msg.type !== 'relay' || castSession) return;
     relayReceivers = msg.receivers;
     if (relayReceivers > 0) {
@@ -125,6 +126,7 @@ function renderRemote() {
   if (remote.theme) applyTheme(remote.theme);
   $('reciterSelect').value = remote.reciter;
   $('repeatSelect').value = remote.repeat;
+  if (remote.rate) $('rateSelect').value = String(remote.rate);
   if (document.activeElement !== $('surahSelect') && document.activeElement !== $('ayahInput')) {
     $('surahSelect').value = String(remote.surah);
     $('ayahInput').max = String(remote.verses);
@@ -152,6 +154,9 @@ async function initUi() {
   $('surahSelect').append(...chapters.map((c) =>
     new Option(`${c.id}. ${c.name_simple} — ${c.name_arabic}`, String(c.id))));
   $('reciterSelect').append(...RECITERS.map((r) => new Option(r.name, r.id)));
+  $('rateSelect').append(...RATES.map((r) => new Option(r === 1 ? '1× (normal)' : formatRate(r), String(r))));
+  $('rateSelect').value = '1';
+  $('rateSelect').addEventListener('change', (e) => send({ type: 'settings', rate: Number(e.target.value) }));
 
   // Picking a surah jumps straight to its start (bismillah slide where there is one).
   $('surahSelect').addEventListener('change', () => {
@@ -194,6 +199,7 @@ const DEFAULT_MAP = {
   'key:Space': 'toggle', 'key:Enter': 'toggle', 'key:MediaPlayPause': 'toggle',
   'media:play': 'toggle', 'media:pause': 'toggle', 'tap': 'toggle', 'doubletap': 'toggle',
   'key:m': 'mute', 'key:AudioVolumeMute': 'mute', 'key:t': 'theme', 'key:s': 'picker',
+  'key:+': 'faster', 'key:=': 'faster', 'key:-': 'slower',
 };
 
 let inputMap = loadMap();

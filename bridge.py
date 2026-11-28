@@ -132,6 +132,12 @@ def main():
             continue
         since = body["seq"]
         for cmd in body["cmds"]:
+            if cmd.get("type") == "volume":  # Hub system volume, handled here
+                level = cast.status.volume_level if cast.status else 0.5
+                new = min(1.0, max(0.0, round(level + float(cmd.get("delta", 0)), 2)))
+                cast.set_volume(new)
+                log(f"volume {level:.2f} -> {new:.2f}")
+                continue
             if not ensure_app(cast, ctrl):
                 continue
             log("->", json.dumps(cmd))

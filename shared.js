@@ -34,7 +34,13 @@ export const ACTIONS = {
   mute: 'Mute / unmute',
   theme: 'Dark / light theme',
   picker: 'Surah picker on Hub',
+  faster: 'Faster',
+  slower: 'Slower',
 };
+
+// Recitation speeds (pitch is preserved by the browser).
+export const RATES = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+export const formatRate = (r) => `${r}×`;
 
 // Ayah 0 means the bismillah slide shown before a surah; it uses 1:1 audio.
 export function audioUrl(reciter, surah, ayah) {

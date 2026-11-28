@@ -15,6 +15,7 @@ so the ring pairs with the phone and the controller page relays its input.
 ## On the Hub
 
 - Tap: play/pause. Swipe right/up: next ayah. Swipe left/down: previous.
+- The speed pill (top right, e.g. "1×") cycles 0.5× → 2×; the controller has a Speed menu, `+`/`-` step it.
 - Tap the surah name (top left) to open a touch grid of all 114 surahs.
 - **Mute** keeps the recitation running silently, so the carousel keeps
   advancing at the reciter's pace.
@@ -76,9 +77,34 @@ uv run bridge.py           # launches Iqraa on the Hub (192.168.68.107) and rela
 ```
 
 Open http://localhost:8080/. The status reads "Hub connected via laptop relay",
-and the buttons and your ring now control the Hub.
+and the buttons now control the Hub.
 
-## Bluetooth ring
+### Ring paired with the laptop: `ring.py`
+
+On Hyprland/Omarchy the desktop takes the ring's volume and track keys before
+the browser sees them, and touch-style rings (like the JX-05S) just move the
+cursor. `ring.py` reads the ring directly, grabs it exclusively (so it stops
+changing the laptop's volume), and sends its presses to the Hub:
+
+```sh
+uv run ring.py             # default ring name "JX-05S"; pass another name as an argument
+```
+
+It needs read access to the ring's input device. Allow it once with a udev rule
+(then turn the ring off and on):
+
+```sh
+echo 'SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="JX-05S", TAG+="uaccess"' \
+  | sudo tee /etc/udev/rules.d/70-iqraa-ring.rules
+sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=input --action=change
+```
+
+Default mapping (edit `MAP` in `ring.py`): next/previous track and swipe
+up/right → next ayah; swipe down/left → previous; tap → play/pause;
+double tap → mute; volume up/down → Hub volume. Each press also appears in
+the controller page's log.
+
+## Bluetooth ring (phone / browser)
 
 Pair the ring with the phone in Android's Bluetooth settings, open the
 controller and tap **Ring mode**. That makes the whole screen a touch pad and
@@ -103,9 +129,9 @@ action, then press a ring button to assign it. Mappings are saved on the phone.
 ## Message protocol (`urn:x-cast:com.iqraa.quran`, JSON)
 
 Controller → receiver:
-- `{type:'cmd', action}`: `next | prev | toggle | play | pause | nextSurah | prevSurah | mute | theme | picker`
+- `{type:'cmd', action}`: `next | prev | toggle | play | pause | nextSurah | prevSurah | mute | theme | picker | faster | slower`
 - `{type:'goto', surah, ayah}`: ayah `0` = bismillah slide
-- `{type:'settings', reciter?, repeat?, muted?, theme?}`: repeat `off | ayah | surah`, theme `dark | light`
+- `{type:'settings', reciter?, repeat?, muted?, theme?, rate?}`: repeat `off | ayah | surah`, theme `dark | light`, rate `0.5 … 2`
 - `{type:'getState'}`
 
-Receiver → controller: `{type:'state', state:{surah, ayah, verses, playing, muted, theme, reciter, repeat, nameAr, nameEn}}`
+Receiver → controller: `{type:'state', state:{surah, ayah, verses, playing, muted, theme, rate, reciter, repeat, nameAr, nameEn}}`

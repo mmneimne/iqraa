@@ -132,6 +132,11 @@ createServer(async (req, res) => {
         enqueue(await body(req));
         return send(res, 204);
       }
+      if (route === 'log' && req.method === 'POST') { // ring.py activity -> controller log
+        const { line } = await body(req);
+        push(controllers, { type: 'log', line: String(line).slice(0, 200) });
+        return send(res, 204);
+      }
       return send(res, 404);
     }
 

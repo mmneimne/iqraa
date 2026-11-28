@@ -87,9 +87,22 @@ def ensure_app(cast, ctrl):
         return True
     log(f"launching Iqraa ({APP_ID}) on the Hub ...")
     done = threading.Event()
-    ctrl.launch(callback_function=lambda *_: done.set())
+    result = {}
+
+    def on_launch(ok, response=None):
+        result.update(ok=ok, response=response)
+        done.set()
+
+    ctrl.launch(callback_function=on_launch)
     if not done.wait(30):
-        log("launch timed out (is the Hub registered as a test device and restarted?)")
+        log("launch timed out")
+        return False
+    if not result.get("ok"):
+        reason = (result.get("response") or {}).get("reason", "unknown")
+        log(f"launch failed: {reason}")
+        if reason == "NOT_FOUND":
+            log("  the Hub doesn't know this App ID yet: wait ~15 min after registering "
+                "it as a test device, then restart the Hub")
         return False
     for _ in range(50):  # wait for the namespace to be connected
         if ctrl.is_active:

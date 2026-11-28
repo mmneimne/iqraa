@@ -117,7 +117,10 @@ def main():
     cast = connect()
     ctrl = IqraaController(token)
     cast.register_handler(ctrl)
-    ensure_app(cast, ctrl)
+    try:
+        ensure_app(cast, ctrl)
+    except Exception as err:
+        log(f"initial launch failed ({err}); the next command will retry")
 
     since = -1
     log("relaying commands from http://localhost:8080/ (Ctrl+C to stop)")
@@ -132,19 +135,26 @@ def main():
             continue
         since = body["seq"]
         for cmd in body["cmds"]:
-            if cmd.get("type") == "volume":  # Hub system volume, handled here
-                level = cast.status.volume_level if cast.status else 0.5
-                new = min(1.0, max(0.0, round(level + float(cmd.get("delta", 0)), 2)))
-                cast.set_volume(new)
-                log(f"volume {level:.2f} -> {new:.2f}")
-                continue
-            if not ensure_app(cast, ctrl):
-                continue
-            log("->", json.dumps(cmd))
+            # A dropped Cast connection must not kill the bridge: pychromecast
+            # reconnects on its own, so log and carry on with the next command.
             try:
-                ctrl.send_message(cmd)
-            except Exception as err:  # app closed between check and send
-                log("send failed:", err)
+                handle_command(cast, ctrl, cmd)
+            except Exception as err:
+                log(f"command failed ({type(err).__name__}: {err}); will retry on the next one")
+                time.sleep(1)
+
+
+def handle_command(cast, ctrl, cmd):
+    if cmd.get("type") == "volume":  # Hub system volume, handled here
+        level = cast.status.volume_level if cast.status else 0.5
+        new = min(1.0, max(0.0, round(level + float(cmd.get("delta", 0)), 2)))
+        cast.set_volume(new)
+        log(f"volume {level:.2f} -> {new:.2f}")
+        return
+    if not ensure_app(cast, ctrl):
+        return
+    log("->", json.dumps(cmd))
+    ctrl.send_message(cmd)
 
 
 if __name__ == "__main__":

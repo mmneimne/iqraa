@@ -18,7 +18,7 @@ so the ring pairs with the phone and the controller page relays its input.
 - Tap the surah name (top left) to open a touch grid of all 114 surahs.
 - **Mute** keeps the recitation running silently, so the carousel keeps
   advancing at the reciter's pace.
-- **Dark/light theme** is set from the controller; the controller follows it.
+- The speaker and sun/moon buttons (top right) toggle **mute** and the **dark/light theme**; the controller has the same buttons and follows the Hub.
 
 ## Layout
 

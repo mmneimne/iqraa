@@ -48,11 +48,28 @@ function save() {
   } catch { /* storage unavailable */ }
 }
 
+// Inline SVG icons (the Hub may not have an emoji font).
+const svg = (body) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const SPEAKER = '<path d="M4 9h3l5-4v14l-5-4H4z"/>';
+const ICONS = {
+  soundOn: svg(`${SPEAKER}<path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/>`),
+  soundOff: svg(`${SPEAKER}<path d="M16 9.5l5 5M21 9.5l-5 5"/>`),
+  sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>'),
+  moon: svg('<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'),
+};
+
 function applyTheme() {
   document.documentElement.dataset.theme = state.theme;
+  // Show what a tap switches to.
+  $('themeToggle').innerHTML = state.theme === 'dark' ? ICONS.sun : ICONS.moon;
+  $('themeToggle').setAttribute('aria-label', state.theme === 'dark' ? 'Light theme' : 'Dark theme');
 }
 function applyMute() {
   player.muted = state.muted;
+  $('muteToggle').innerHTML = state.muted ? ICONS.soundOff : ICONS.soundOn;
+  $('muteToggle').setAttribute('aria-pressed', String(state.muted));
+  $('muteToggle').setAttribute('aria-label', state.muted ? 'Unmute' : 'Mute');
 }
 
 // ---------- data ----------
@@ -199,6 +216,8 @@ function buildPicker() {
   $('pickerList').addEventListener('scroll', armPickerTimeout, { passive: true });
   $('pickerClose').addEventListener('click', closePicker);
   $('surahAr').addEventListener('click', openPicker);
+  $('muteToggle').addEventListener('click', () => handle({ type: 'cmd', action: 'mute' }));
+  $('themeToggle').addEventListener('click', () => handle({ type: 'cmd', action: 'theme' }));
 }
 function armPickerTimeout() {
   clearTimeout(pickerTimer);
@@ -443,7 +462,7 @@ function bindLocalInput() {
   let start = null;
   addEventListener('pointerdown', (e) => {
     // The picker and the surah-name button handle their own taps.
-    start = e.target.closest('#picker, #surahAr') ? null : { x: e.clientX, y: e.clientY };
+    start = e.target.closest('#picker, #surahAr, .icon-btn') ? null : { x: e.clientX, y: e.clientY };
   });
   addEventListener('pointerup', (e) => {
     if (!start) return;
@@ -494,6 +513,8 @@ async function boot() {
   devChannel?.addEventListener('message', (e) => handle(e.data));
   if (RELAY) startRelay();
   addEventListener('resize', () => currentSlide && fit(currentSlide));
+  // If the Quran font arrives after the first fit, re-measure with the real glyphs.
+  document.fonts?.addEventListener('loadingdone', () => currentSlide && fit(currentSlide));
 
   await render(0);
   broadcast();

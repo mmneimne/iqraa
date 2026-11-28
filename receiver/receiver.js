@@ -27,22 +27,32 @@ const state = {
   reciter: RECITERS[0].id,
   repeat: 'off',    // 'off' | 'ayah' | 'surah'
   playing: false,   // intent: should audio be playing / auto-advancing
+  muted: false,     // recitation keeps running silently, so the carousel still advances
+  theme: 'dark',    // 'dark' | 'light'
 };
+const SAVED_KEYS = ['surah', 'ayah', 'reciter', 'repeat', 'muted', 'theme'];
 
 // ---------- persistence ----------
 function loadSaved() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
-    for (const k of ['surah', 'ayah', 'reciter', 'repeat']) {
+    for (const k of SAVED_KEYS) {
       if (saved[k] !== undefined) state[k] = saved[k];
     }
   } catch { /* storage unavailable */ }
 }
 function save() {
   try {
-    const { surah, ayah, reciter, repeat } = state;
-    localStorage.setItem(STORE_KEY, JSON.stringify({ surah, ayah, reciter, repeat }));
+    localStorage.setItem(STORE_KEY, JSON.stringify(
+      Object.fromEntries(SAVED_KEYS.map((k) => [k, state[k]]))));
   } catch { /* storage unavailable */ }
+}
+
+function applyTheme() {
+  document.documentElement.dataset.theme = state.theme;
+}
+function applyMute() {
+  player.muted = state.muted;
 }
 
 // ---------- data ----------
@@ -155,9 +165,59 @@ function renderStatus() {
     (state.repeat !== 'off' ? `  ·  repeat ${state.repeat}` : '');
   const el = $('playState');
   const buffering = state.playing && player.paused;
-  el.textContent = !state.playing ? 'Paused' : buffering ? 'Loading…' : 'Reciting';
+  el.textContent = (!state.playing ? 'Paused' : buffering ? 'Loading…' : 'Reciting') +
+    (state.muted ? ' · Muted' : '');
   el.classList.toggle('playing', state.playing);
 }
+
+// ---------- surah picker (touch) ----------
+let pickerTimer;
+function buildPicker() {
+  $('pickerList').replaceChildren(...chapters.map((c) => {
+    const b = document.createElement('button');
+    b.className = 'pick';
+    b.dataset.surah = String(c.id);
+    const num = document.createElement('span');
+    num.className = 'pick-num';
+    num.textContent = String(c.id);
+    const ar = document.createElement('span');
+    ar.className = 'pick-ar';
+    ar.textContent = c.name_arabic;
+    const en = document.createElement('span');
+    en.className = 'pick-en';
+    en.textContent = `${c.name_simple} · ${c.verses_count}`;
+    b.append(num, ar, en);
+    return b;
+  }));
+  $('pickerList').addEventListener('click', (e) => {
+    const b = e.target.closest('.pick');
+    if (!b) return;
+    const surah = Number(b.dataset.surah);
+    closePicker();
+    go({ surah, ayah: firstAyah(surah) }, 0);
+  });
+  $('pickerList').addEventListener('scroll', armPickerTimeout, { passive: true });
+  $('pickerClose').addEventListener('click', closePicker);
+  $('surahAr').addEventListener('click', openPicker);
+}
+function armPickerTimeout() {
+  clearTimeout(pickerTimer);
+  pickerTimer = setTimeout(closePicker, 45000);
+}
+function openPicker() {
+  const picker = $('picker');
+  picker.hidden = false;
+  for (const b of picker.querySelectorAll('.pick.current')) b.classList.remove('current');
+  const cur = picker.querySelector(`.pick[data-surah="${state.surah}"]`);
+  cur?.classList.add('current');
+  cur?.scrollIntoView({ block: 'center' });
+  armPickerTimeout();
+}
+function closePicker() {
+  clearTimeout(pickerTimer);
+  $('picker').hidden = true;
+}
+const pickerOpen = () => !$('picker').hidden;
 
 let toastTimer;
 function toast(msg) {
@@ -270,9 +330,24 @@ function handle(msg) {
         case 'prevSurah':
           if (state.surah > 1) go({ surah: state.surah - 1, ayah: firstAyah(state.surah - 1) }, -1);
           break;
+        case 'mute':
+          state.muted = !state.muted;
+          applyMute();
+          toast(state.muted ? 'Muted' : 'Sound on');
+          save();
+          renderStatus();
+          broadcast();
+          break;
+        case 'theme':
+          handle({ type: 'settings', theme: state.theme === 'dark' ? 'light' : 'dark' });
+          break;
+        case 'picker':
+          if (pickerOpen()) closePicker(); else openPicker();
+          break;
       }
       break;
     case 'goto':
+      closePicker();
       go(validPos(msg.surah, msg.ayah), 0);
       break;
     case 'settings':
@@ -282,6 +357,15 @@ function handle(msg) {
         if (state.playing) playCurrent();
       }
       if (['off', 'ayah', 'surah'].includes(msg.repeat)) state.repeat = msg.repeat;
+      if (typeof msg.muted === 'boolean' && msg.muted !== state.muted) {
+        state.muted = msg.muted;
+        applyMute();
+        toast(state.muted ? 'Muted' : 'Sound on');
+      }
+      if (['dark', 'light'].includes(msg.theme)) {
+        state.theme = msg.theme;
+        applyTheme();
+      }
       save();
       renderStatus();
       broadcast();
@@ -357,7 +441,10 @@ function startCast() {
 // ---------- local input (Hub touchscreen, dev keyboard) ----------
 function bindLocalInput() {
   let start = null;
-  addEventListener('pointerdown', (e) => { start = { x: e.clientX, y: e.clientY }; });
+  addEventListener('pointerdown', (e) => {
+    // The picker and the surah-name button handle their own taps.
+    start = e.target.closest('#picker, #surahAr') ? null : { x: e.clientX, y: e.clientY };
+  });
   addEventListener('pointerup', (e) => {
     if (!start) return;
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
@@ -374,7 +461,12 @@ function bindLocalInput() {
       ' ': 'toggle', Enter: 'toggle', MediaPlayPause: 'toggle',
       MediaTrackNext: 'next', MediaTrackPrevious: 'prev',
       n: 'nextSurah', p: 'prevSurah',
+      m: 'mute', AudioVolumeMute: 'mute', t: 'theme', s: 'picker',
     }[e.key];
+    if (pickerOpen() && action !== 'picker') {
+      if (e.key === 'Escape') closePicker();
+      return;
+    }
     if (action) { e.preventDefault(); handle({ type: 'cmd', action }); }
   });
 }
@@ -385,7 +477,11 @@ async function boot() {
   chapters = await fetch(`${DATA}chapters.json`).then((r) => r.json());
   loadSaved();
   if (params.has('s')) { state.surah = params.get('s'); state.ayah = params.get('a') ?? 1; }
+  if (['dark', 'light'].includes(params.get('theme'))) state.theme = params.get('theme');
   Object.assign(state, validPos(state.surah, state.ayah));
+  applyTheme();
+  applyMute();
+  buildPicker();
   bismillahText = (await getSurah(1))[0];
 
   // Wait for the Quran font so the first fit measures the right glyphs.
@@ -402,6 +498,7 @@ async function boot() {
   await render(0);
   broadcast();
   if (params.has('autoplay')) setPlaying(true);
+  if (DEV && params.has('picker')) openPicker();
 }
 
 boot().catch((err) => {

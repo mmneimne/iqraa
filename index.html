@@ -43,15 +43,22 @@
       <button data-action="nextSurah" title="Next surah">⏭</button>
     </div>
 
+    <div class="toggles">
+      <button id="muteBtn" data-action="mute" aria-pressed="false">🔇 Mute</button>
+      <button id="themeBtn" data-action="theme">☀️ Light theme</button>
+    </div>
+
     <button id="ringMode" class="wide">Ring mode (full-screen pad, screen stays on)</button>
 
     <section class="card">
-      <h2>Go to</h2>
+      <h2>Surah</h2>
+      <select id="surahSelect" class="surah-select" aria-label="Surah"></select>
       <div class="row">
-        <select id="surahSelect" aria-label="Surah"></select>
+        <label class="ayah-label" for="ayahInput">Jump to ayah</label>
         <input id="ayahInput" type="number" inputmode="numeric" min="1" value="1" aria-label="Ayah">
         <button id="gotoBtn">Go</button>
       </div>
+      <button data-action="picker" class="link">Open the surah picker on the Hub</button>
     </section>
 
     <section class="card">

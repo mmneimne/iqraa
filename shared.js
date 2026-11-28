@@ -31,6 +31,9 @@ export const ACTIONS = {
   toggle: 'Play / pause',
   nextSurah: 'Next surah',
   prevSurah: 'Previous surah',
+  mute: 'Mute / unmute',
+  theme: 'Dark / light theme',
+  picker: 'Surah picker on Hub',
 };
 
 // Ayah 0 means the bismillah slide shown before a surah; it uses 1:1 audio.

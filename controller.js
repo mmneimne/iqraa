@@ -119,6 +119,10 @@ function renderRemote() {
   $('padState').textContent = remote.playing ? '▶' : '❚❚';
   $('padState').classList.toggle('playing', remote.playing);
   $('toggleBtn').textContent = remote.playing ? '❚❚' : '▶';
+  $('muteBtn').textContent = remote.muted ? '🔊 Unmute' : '🔇 Mute';
+  $('muteBtn').setAttribute('aria-pressed', String(!!remote.muted));
+  $('padState').textContent += remote.muted ? ' 🔇' : '';
+  if (remote.theme) applyTheme(remote.theme);
   $('reciterSelect').value = remote.reciter;
   $('repeatSelect').value = remote.repeat;
   if (document.activeElement !== $('surahSelect') && document.activeElement !== $('ayahInput')) {
@@ -134,16 +138,28 @@ function renderRemote() {
   }
 }
 
+// The controller follows the Hub's theme; until connected, the system's.
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  $('themeBtn').textContent = theme === 'dark' ? '☀️ Light theme' : '🌙 Dark theme';
+  document.querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', theme === 'dark' ? '#0a1310' : '#f5efe1');
+}
+applyTheme(matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+
 async function initUi() {
   chapters = await fetch('data/chapters.json').then((r) => r.json());
   $('surahSelect').append(...chapters.map((c) =>
     new Option(`${c.id}. ${c.name_simple} — ${c.name_arabic}`, String(c.id))));
   $('reciterSelect').append(...RECITERS.map((r) => new Option(r.name, r.id)));
 
+  // Picking a surah jumps straight to its start (bismillah slide where there is one).
   $('surahSelect').addEventListener('change', () => {
     const c = chapters[Number($('surahSelect').value) - 1];
     $('ayahInput').max = String(c.verses_count);
     $('ayahInput').value = '1';
+    send({ type: 'goto', surah: c.id, ayah: c.bismillah_pre ? 0 : 1 });
+    $('surahSelect').blur();
   });
   $('gotoBtn').addEventListener('click', () => {
     const surah = Number($('surahSelect').value);
@@ -177,6 +193,7 @@ const DEFAULT_MAP = {
   'swipe:down': 'prev', 'swipe:left': 'prev', 'wheel:up': 'prev',
   'key:Space': 'toggle', 'key:Enter': 'toggle', 'key:MediaPlayPause': 'toggle',
   'media:play': 'toggle', 'media:pause': 'toggle', 'tap': 'toggle', 'doubletap': 'toggle',
+  'key:m': 'mute', 'key:AudioVolumeMute': 'mute', 'key:t': 'theme', 'key:s': 'picker',
 };
 
 let inputMap = loadMap();
@@ -185,7 +202,9 @@ let learning = null; // action name while waiting for an input to assign
 function loadMap() {
   try {
     const saved = JSON.parse(localStorage.getItem(MAP_KEY));
-    if (saved && typeof saved === 'object') return saved;
+    // Removed entries are stored as null, so new defaults merge in without
+    // bringing back ones the user deleted.
+    if (saved && typeof saved === 'object') return { ...DEFAULT_MAP, ...saved };
   } catch { /* storage unavailable */ }
   return { ...DEFAULT_MAP };
 }
@@ -246,7 +265,7 @@ function renderMappings() {
       const x = document.createElement('button');
       x.textContent = '×';
       x.setAttribute('aria-label', `Remove ${sig}`);
-      x.addEventListener('click', () => { delete inputMap[sig]; saveMap(); renderMappings(); });
+      x.addEventListener('click', () => { inputMap[sig] = null; saveMap(); renderMappings(); });
       chip.append(x);
       chips.append(chip);
     }

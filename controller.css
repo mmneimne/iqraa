@@ -7,7 +7,23 @@
   --gold: #c9a45c;
   --gold-ink: #1a1408;
   --ui: system-ui, 'Roboto', sans-serif;
+  --pad-glow: #183027;
+  --press: #1a2a23;
+  --topbar: rgba(10, 19, 16, .92);
   color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f5efe1;
+  --card: #fffaf0;
+  --line: #ddd2bb;
+  --ink: #1f1a12;
+  --muted: #6e6655;
+  --gold: #8c661c;
+  --gold-ink: #fffaf0;
+  --pad-glow: #fff6e2;
+  --press: #efe6d3;
+  --topbar: rgba(245, 239, 225, .92);
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
@@ -28,7 +44,7 @@ html, body {
   align-items: center;
   gap: 12px;
   padding: 12px 16px;
-  background: rgba(10, 19, 16, .92);
+  background: var(--topbar);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
@@ -56,7 +72,7 @@ html, body {
   margin: 16px;
   padding: 24px 16px;
   border-radius: 20px;
-  background: radial-gradient(ellipse at 50% 35%, #183027, var(--card) 70%);
+  background: radial-gradient(ellipse at 50% 35%, var(--pad-glow), var(--card) 70%);
   border: 1px solid var(--line);
   touch-action: none;
   user-select: none;
@@ -105,7 +121,7 @@ button, .button, select, input {
   min-height: 44px;
 }
 button, .button { padding: 0 14px; cursor: pointer; }
-button:active, .button:active { background: #1a2a23; }
+button:active, .button:active { background: var(--press); }
 .button { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 select, input { padding: 0 10px; min-width: 0; }
 
@@ -123,7 +139,11 @@ select, input { padding: 0 10px; min-width: 0; }
 .card h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .card select, .card input, .card button { background: var(--bg); }
 
-.row { display: grid; grid-template-columns: 1fr 76px auto; gap: 8px; }
+.row { display: grid; grid-template-columns: 1fr 76px auto; gap: 8px; align-items: center; margin-top: 10px; }
+.ayah-label { font-size: 14px; color: var(--muted); }
+.surah-select { width: 100%; font-size: 17px; min-height: 50px; }
+.toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.toggles button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 .field { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .field + .field { margin-top: 10px; }
 .field select { color: var(--ink); font-size: 16px; }

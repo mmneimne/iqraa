@@ -14,7 +14,7 @@
 <body>
   <div id="app">
     <header>
-      <div id="surahAr" class="surah-ar" dir="rtl"></div>
+      <button id="surahAr" class="surah-ar" dir="rtl" aria-label="Choose surah"></button>
       <div id="meta" class="meta"></div>
     </header>
     <main id="stage" aria-live="polite"></main>
@@ -25,6 +25,13 @@
         <span id="playState" class="play-state"></span>
       </div>
     </footer>
+  </div>
+  <div id="picker" class="picker" hidden>
+    <div class="picker-head">
+      <span class="picker-title"><span dir="rtl" class="picker-title-ar">اختر السورة</span> Choose a surah</span>
+      <button id="pickerClose" class="picker-close" aria-label="Close">✕</button>
+    </div>
+    <div id="pickerList" class="picker-list" dir="rtl"></div>
   </div>
   <div id="toast" class="toast"></div>
   <audio id="player" preload="auto"></audio>

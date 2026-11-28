@@ -12,6 +12,14 @@ and a Bluetooth ring paired with that phone works as a remote.
 The Nest Hub can't pair Bluetooth input devices (its Bluetooth is audio-only),
 so the ring pairs with the phone and the controller page relays its input.
 
+## On the Hub
+
+- Tap: play/pause. Swipe right/up: next ayah. Swipe left/down: previous.
+- Tap the surah name (top left) to open a touch grid of all 114 surahs.
+- **Mute** keeps the recitation running silently, so the carousel keeps
+  advancing at the reciter's pace.
+- **Dark/light theme** is set from the controller; the controller follows it.
+
 ## Layout
 
 | Path | What |
@@ -95,9 +103,9 @@ action, then press a ring button to assign it. Mappings are saved on the phone.
 ## Message protocol (`urn:x-cast:com.iqraa.quran`, JSON)
 
 Controller → receiver:
-- `{type:'cmd', action}`: `next | prev | toggle | play | pause | nextSurah | prevSurah`
+- `{type:'cmd', action}`: `next | prev | toggle | play | pause | nextSurah | prevSurah | mute | theme | picker`
 - `{type:'goto', surah, ayah}`: ayah `0` = bismillah slide
-- `{type:'settings', reciter?, repeat?}`: repeat `off | ayah | surah`
+- `{type:'settings', reciter?, repeat?, muted?, theme?}`: repeat `off | ayah | surah`, theme `dark | light`
 - `{type:'getState'}`
 
-Receiver → controller: `{type:'state', state:{surah, ayah, verses, playing, reciter, repeat, nameAr, nameEn}}`
+Receiver → controller: `{type:'state', state:{surah, ayah, verses, playing, muted, theme, reciter, repeat, nameAr, nameEn}}`

@@ -253,3 +253,8 @@ footer { padding: 0 4vw 2.6vh; }
   border-radius: 3.7vh;
   font: 600 2.6vh/1 var(--ui);
 }
+
+/* The Cast receiver library adds a full-screen <touch-controls> layer (z-index
+   1000000) for its own media UI when touchScreenOptimizedApp is on. Iqraa has
+   its own touch UI, and that layer swallows every tap, so hide it. */
+touch-controls { display: none !important; }

@@ -180,3 +180,5 @@ select, input { padding: 0 10px; min-width: 0; }
 }
 .chip button { min-height: 24px; width: 24px; padding: 0; border: 0; background: none; color: var(--muted); }
 .link { background: none !important; border: 0; color: var(--muted); text-decoration: underline; padding: 0; min-height: 36px; justify-self: start; }
+.field-switch { margin-top: 12px; font-size: 14px; }
+.field-switch small { font-size: 12px; }

@@ -127,6 +127,7 @@ function renderRemote() {
   $('reciterSelect').value = remote.reciter;
   $('repeatSelect').value = remote.repeat;
   if (remote.rate) $('rateSelect').value = String(remote.rate);
+  if (typeof remote.highlight === 'boolean') $('highlightToggle').checked = remote.highlight;
   if (document.activeElement !== $('surahSelect') && document.activeElement !== $('ayahInput')) {
     $('surahSelect').value = String(remote.surah);
     $('ayahInput').max = String(remote.verses);
@@ -153,7 +154,8 @@ async function initUi() {
   chapters = await fetch('data/chapters.json').then((r) => r.json());
   $('surahSelect').append(...chapters.map((c) =>
     new Option(`${c.id}. ${c.name_simple} — ${c.name_arabic}`, String(c.id))));
-  $('reciterSelect').append(...RECITERS.map((r) => new Option(r.name, r.id)));
+  $('reciterSelect').append(...RECITERS.map((r) => new Option(r.qc ? `✦ ${r.name}` : r.name, r.id)));
+  $('highlightToggle').addEventListener('change', (e) => send({ type: 'settings', highlight: e.target.checked }));
   $('rateSelect').append(...RATES.map((r) => new Option(r === 1 ? '1× (normal)' : formatRate(r), String(r))));
   $('rateSelect').value = '1';
   $('rateSelect').addEventListener('change', (e) => send({ type: 'settings', rate: Number(e.target.value) }));

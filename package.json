@@ -4,6 +4,8 @@
   "description": "Quran ayah carousel with recitation for Google Nest Hub (Cast receiver) + Bluetooth-ring controller",
   "scripts": {
     "data": "node scripts/fetch-quran.mjs",
-    "dev": "python3 -m http.server 8080"
-  }
+    "dev": "python3 -m http.server 8080",
+    "timings": "node scripts/fetch-timings.mjs"
+  },
+  "type": "module"
 }

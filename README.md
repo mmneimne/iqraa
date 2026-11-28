@@ -16,6 +16,9 @@ so the ring pairs with the phone and the controller page relays its input.
 
 - Tap: play/pause. Swipe right/up: next ayah. Swipe left/down: previous.
 - The speed pill (top right, e.g. "1×") cycles 0.5× → 2×; the controller has a Speed menu, `+`/`-` step it.
+- The word being recited is highlighted (gold) for reciters marked ✦, using quran.com's
+  word timings (`data/timings/`, regenerate with `npm run timings`). Those reciters play
+  quran.com's audio files so the timings line up. Toggle it on the controller.
 - Tap the surah name (top left) to open a touch grid of all 114 surahs.
 - **Mute** keeps the recitation running silently, so the carousel keeps
   advancing at the reciter's pace.

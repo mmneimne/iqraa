@@ -2,7 +2,10 @@
 // Open with ?dev=1 in a desktop browser for a local preview (no Cast SDK):
 // it is then driven by keyboard/touch or by the controller page over a
 // BroadcastChannel.  Add &autoplay=1 to start reciting immediately.
-import { NAMESPACE, audioUrl, toArabicDigits, reciterName, RECITERS, RATES, formatRate } from '../shared.js';
+import {
+  NAMESPACE, audioUrl, toArabicDigits, reciterName, RECITERS, RATES, formatRate,
+  splitWords, reciter,
+} from '../shared.js';
 
 const params = new URLSearchParams(location.search);
 const DEV = params.has('dev');
@@ -30,8 +33,9 @@ const state = {
   muted: false,     // recitation keeps running silently, so the carousel still advances
   theme: 'dark',    // 'dark' | 'light'
   rate: 1,          // playback speed, one of RATES
+  highlight: true,  // highlight the word being recited (reciters with timings)
 };
-const SAVED_KEYS = ['surah', 'ayah', 'reciter', 'repeat', 'muted', 'theme', 'rate'];
+const SAVED_KEYS = ['surah', 'ayah', 'reciter', 'repeat', 'muted', 'theme', 'rate', 'highlight'];
 
 // ---------- persistence ----------
 function loadSaved() {
@@ -151,11 +155,77 @@ function fit(slide) {
   p.style.transform = '';
 }
 
+// ---------- word timings (karaoke highlight) ----------
+const timingCache = new Map(); // "<qc>/<surah>" -> Promise<array | null>
+function getTimings(reciterId, surah) {
+  const qc = reciter(reciterId)?.qc;
+  if (!qc) return Promise.resolve(null);
+  const key = `${qc}/${surah}`;
+  if (!timingCache.has(key)) {
+    timingCache.set(key, fetch(`${DATA}timings/${key}.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null));
+  }
+  return timingCache.get(key);
+}
+
+// What's on screen: word spans + flat [wordIndex, startMs, endMs, ...] for its audio.
+let karaoke = null;
+let litWord = -1;
+let rafId = 0;
+
+function appendWords(p, text) {
+  const spans = splitWords(text).map((word) => {
+    const s = document.createElement('span');
+    s.className = 'w';
+    s.textContent = word;
+    return s;
+  });
+  spans.forEach((s, i) => { if (i) p.append(' '); p.append(s); });
+  return spans;
+}
+
+function startKaraoke() {
+  if (!rafId) rafId = requestAnimationFrame(karaokeTick);
+}
+function karaokeTick() {
+  rafId = 0;
+  const k = karaoke;
+  // Only while the audio belonging to this slide is actually playing.
+  if (!k?.times || !state.highlight || player.paused || player.src !== k.url) return;
+  const t = player.currentTime * 1000;
+  let idx = -1; // last word whose start has passed (stays lit through pauses)
+  for (let i = 0; i < k.times.length; i += 3) {
+    if (k.times[i + 1] <= t) idx = k.times[i]; else break;
+  }
+  if (idx !== litWord) lightWord(k, idx);
+  rafId = requestAnimationFrame(karaokeTick);
+}
+function lightWord(k, idx) {
+  k.spans[litWord]?.classList.remove('on');
+  litWord = idx;
+  const span = k.spans[idx];
+  if (!span) return;
+  span.classList.add('on');
+  // Long ayahs: keep the current word in the upper third of the screen.
+  const overflow = Number(k.slide.dataset.overflow || 0);
+  if (overflow) {
+    const y = Math.min(overflow, Math.max(0, span.offsetTop - k.slide.clientHeight * 0.3));
+    k.slide.querySelector('.ayah').style.transform = `translateY(${-y}px)`;
+  }
+}
+player.addEventListener('playing', startKaraoke);
+player.addEventListener('seeked', startKaraoke);
+
 async function render(dir = 0) {
   const token = ++renderToken;
   const { surah, ayah } = state;
   const ch = chapter(surah);
-  const verses = await getSurah(surah);
+  // Ayah 0 (bismillah) uses the audio, and so the timings, of 1:1.
+  const [verses, timings] = await Promise.all([
+    getSurah(surah),
+    getTimings(state.reciter, ayah === 0 ? 1 : surah),
+  ]);
   if (token !== renderToken) return; // superseded by a newer navigation
 
   $('surahAr').textContent = `سورة ${ch.name_arabic}`;
@@ -169,15 +239,16 @@ async function render(dir = 0) {
   const p = document.createElement('p');
   p.className = 'ayah';
   p.lang = 'ar';
+  let spans;
   if (ayah === 0) {
     slide.classList.add('bismillah');
-    p.textContent = bismillahText;
+    spans = appendWords(p, bismillahText);
   } else {
-    p.append(verses[ayah - 1].trim() + ' ');
+    spans = appendWords(p, verses[ayah - 1]);
     const end = document.createElement('span');
     end.className = 'end';
     end.textContent = `۝${toArabicDigits(ayah)}`;
-    p.append(end);
+    p.append(' ', end);
   }
   slide.append(p);
 
@@ -189,6 +260,14 @@ async function render(dir = 0) {
 
   const old = currentSlide;
   currentSlide = slide;
+  karaoke = {
+    slide,
+    spans,
+    times: timings?.[(ayah === 0 ? 1 : ayah) - 1] || null,
+    url: currentUrl(),
+  };
+  litWord = -1;
+  startKaraoke();
   void slide.offsetWidth; // commit start position before animating
   slide.classList.remove(enterClass);
   if (old) {
@@ -279,6 +358,8 @@ player.addEventListener('timeupdate', () => {
   const slide = currentSlide;
   const overflow = Number(slide?.dataset.overflow || 0);
   if (!overflow || !player.duration) return;
+  // With word timings the scroll follows the highlighted word instead.
+  if (state.highlight && karaoke?.slide === slide && karaoke.times) return;
   const t = player.currentTime / player.duration;
   const frac = Math.min(1, Math.max(0, (t - 0.08) / 0.84));
   slide.querySelector('.ayah').style.transform = `translateY(${-overflow * frac}px)`;
@@ -404,6 +485,15 @@ function handle(msg) {
         state.reciter = msg.reciter;
         toast(reciterName(state.reciter));
         if (state.playing) playCurrent();
+        render(0); // new audio files and word timings for the same ayah
+      }
+      if (typeof msg.highlight === 'boolean' && msg.highlight !== state.highlight) {
+        state.highlight = msg.highlight;
+        if (!state.highlight && karaoke) {
+          karaoke.spans[litWord]?.classList.remove('on');
+          litWord = -1;
+        }
+        startKaraoke();
       }
       if (['off', 'ayah', 'surah'].includes(msg.repeat)) state.repeat = msg.repeat;
       if (typeof msg.muted === 'boolean' && msg.muted !== state.muted) {

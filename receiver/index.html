@@ -8,8 +8,13 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&display=block">
   <link rel="stylesheet" href="receiver.css">
-  <!-- Cast Application Framework (receiver). Ignored in ?dev=1 preview mode. -->
-  <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+  <!-- Cast Application Framework (receiver). Skipped in ?dev=1 preview mode, which
+       doesn't use it, so a slow gstatic.com can't block local previews. -->
+  <script>
+    if (!/[?&]dev(=|&|$)/.test(location.search)) {
+      document.write('<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"><\/script>');
+    }
+  </script>
 </head>
 <body>
   <div id="app">
